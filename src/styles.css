@@ -100,6 +100,28 @@ html, body {
   white-space: nowrap;
 }
 
+/* 一覧ページへのリンク。検索欄の下に置いて見つけやすくする */
+.toolbar-links a {
+  color: var(--color-accent);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.toolbar-links a::after {
+  content: ' ›';
+}
+
+.toolbar-links a:hover,
+.toolbar-links a:focus-visible {
+  text-decoration: underline;
+}
+
+/* リンクの行がある分、スマートフォンの検索欄が高くなる */
+:root:has(.toolbar-links:not([hidden])) {
+  --toolbar-h: 120px;
+}
+
 .icon-button {
   flex: none;
   width: 40px;
