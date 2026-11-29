@@ -35,7 +35,11 @@ type Field = 'name' | 'address' | 'lat' | 'lng' | 'category' | 'description' | '
 type Row = Record<string, string>;
 /** 正規化済みの住所 → APIの応答 */
 export type Cache = Record<string, GsiHit[]>;
-export interface Override { name: string; address: string; lat: number; lng: number; approx?: boolean }
+export interface Override {
+  name: string; address: string; lat: number; lng: number; approx?: boolean;
+  /** 元データの住所・カテゴリが誤っているとき、表示に使う正しい値 */
+  displayAddress?: string; displayCategory?: string;
+}
 
 export interface Feature {
   type: 'Feature';
@@ -117,12 +121,15 @@ export async function buildFeatures(rows: Row[], config: MapConfig, opts: BuildO
     const address = normalizeText(col(row, 'address'));
     current = undefined;
     if (!name) { fail(row, '名称がない'); continue; }
-    const category = normalizeText(col(row, 'category'));
+    const ov = overrides.find((o) =>
+      (o.name || o.query) && (!o.name || o.name === name) && (!o.query || o.query === geoQuery(address, prefix)));
+    const shownAddress = normalizeText(ov?.displayAddress) || address;
+    const category = normalizeText(ov?.displayCategory) || normalizeText(col(row, 'category'));
     const description = normalizeText(col(row, 'description'));
     const url = safeUrl(col(row, 'url'));
     const properties: Feature['properties'] = {
       name,
-      ...(address && { address }),
+      ...(shownAddress && { address: shownAddress }),
       ...(category && { category }),
       ...(description && { description }),
       ...(url && { url }),
@@ -131,9 +138,6 @@ export async function buildFeatures(rows: Row[], config: MapConfig, opts: BuildO
     listed.push(current);
 
     let pos: { lat: number; lng: number; approx: boolean } | null = null;
-
-    const ov = overrides.find((o) =>
-      (o.name || o.query) && (!o.name || o.name === name) && (!o.query || o.query === geoQuery(address, prefix)));
     const lat = toNumber(col(row, 'lat'));
     const lng = toNumber(col(row, 'lng'));
 
@@ -201,7 +205,11 @@ async function readOverrides(file: string): Promise<Override[]> {
     const lat = toNumber(r.lat), lng = toNumber(r.lng);
     if (lat == null || lng == null) throw new Error(`overrides.csv の${i + 2}行目の緯度経度が読めません`);
     // approx 列に 1 / true / ○ があれば、おおよその位置として扱う。memo など他の列は無視する
-    return { name: r.name ?? '', address: r.address ?? '', lat, lng, approx: /^(1|true|○)$/i.test((r.approx ?? '').trim()) };
+    // display_address・display_category があれば、表示する住所・カテゴリをその値にする
+    return {
+      name: r.name ?? '', address: r.address ?? '', lat, lng, approx: /^(1|true|○)$/i.test((r.approx ?? '').trim()),
+      displayAddress: r.display_address?.trim() || undefined, displayCategory: r.display_category?.trim() || undefined,
+    };
   });
 }
 

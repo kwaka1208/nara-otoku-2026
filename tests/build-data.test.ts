@@ -118,6 +118,14 @@ describe('buildFeatures', () => {
     });
   });
 
+  it('手動指定に表示用の住所・カテゴリがあれば、表示をその値にする', async () => {
+    const rows = csv('LINON,橿原市 旭ケ丘 1－22－15,橿原市,,,');
+    const overrides = [{ name: '', address: '橿原市 旭ケ丘 1-22-15', lat: 34.55, lng: 135.69, displayAddress: '香芝市旭ケ丘1丁目22-15', displayCategory: '香芝市' }];
+    const { features, listed } = await buildFeatures(rows, config, { cache: {}, fetchHits: vi.fn(), overrides });
+    expect(features[0].properties).toEqual({ name: 'LINON', address: '香芝市旭ケ丘1丁目22-15', category: '香芝市' });
+    expect(listed[0].properties.category).toBe('香芝市');
+  });
+
   it('位置がわからない店も、地図に出ない印をつけて一覧用の全件に残す', async () => {
     const rows = csv('A,奈良市 橋本町 1,奈良市,34.7,135.8,\nB,奈良市 猿沢商店街,奈良市,,,\n,奈良市 橋本町 2,奈良市,,,');
     const { features, listed, unresolved } = await buildFeatures(rows, config, { cache: {}, fetchHits: vi.fn() });
