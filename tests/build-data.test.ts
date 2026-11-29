@@ -118,6 +118,17 @@ describe('buildFeatures', () => {
     });
   });
 
+  it('位置がわからない店も、地図に出ない印をつけて一覧用の全件に残す', async () => {
+    const rows = csv('A,奈良市 橋本町 1,奈良市,34.7,135.8,\nB,奈良市 猿沢商店街,奈良市,,,\n,奈良市 橋本町 2,奈良市,,,');
+    const { features, listed, unresolved } = await buildFeatures(rows, config, { cache: {}, fetchHits: vi.fn() });
+    expect(features.map((f) => f.properties.name)).toEqual(['A']);
+    expect(unresolved).toHaveLength(2);
+    expect(listed).toEqual([
+      { properties: { name: 'A', address: '奈良市 橋本町 1', category: '奈良市' }, onMap: true },
+      { properties: { name: 'B', address: '奈良市 猿沢商店街', category: '奈良市' }, onMap: false },
+    ]);
+  });
+
   it('http/https 以外のURLは出さない', async () => {
     const rows = csv('店,奈良市 橋本町 1,奈良市,34.7,135.8,javascript:alert(1)');
     const { features } = await buildFeatures(rows, config, { cache: {}, fetchHits: vi.fn() });

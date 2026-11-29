@@ -46,6 +46,13 @@ export interface Feature {
   };
 }
 
+/** 一覧ページに載せる1件。位置がわからず地図に出せない店も含む */
+export interface ListItem {
+  properties: Feature['properties'];
+  /** false なら地図には出ていない（位置を特定できなかった） */
+  onMap?: boolean;
+}
+
 export interface Stats {
   total: number; fromCsv: number; override: number; cached: number;
   fetched: number; approx: number; unresolved: number;
@@ -92,19 +99,36 @@ export async function buildFeatures(rows: Row[], config: MapConfig, opts: BuildO
   }));
 
   const features: Feature[] = [];
+  /** 名称のある全件（元データの順）。一覧ページに使う */
+  const listed: ListItem[] = [];
   const unresolved: (Row & { 理由: string })[] = [];
   const retried = new Set<string>();
   const usedQueries = new Set<string>();
   const stats: Stats = { total: rows.length, fromCsv: 0, override: 0, cached: 0, fetched: 0, approx: 0, unresolved: 0 };
+  let current: ListItem | undefined;
   const fail = (row: Row, reason: string) => {
     unresolved.push({ ...row, 理由: reason });
     stats.unresolved++;
+    if (current) current.onMap = false;
   };
 
   for (const row of rows) {
     const name = normalizeText(col(row, 'name'));
     const address = normalizeText(col(row, 'address'));
+    current = undefined;
     if (!name) { fail(row, '名称がない'); continue; }
+    const category = normalizeText(col(row, 'category'));
+    const description = normalizeText(col(row, 'description'));
+    const url = safeUrl(col(row, 'url'));
+    const properties: Feature['properties'] = {
+      name,
+      ...(address && { address }),
+      ...(category && { category }),
+      ...(description && { description }),
+      ...(url && { url }),
+    };
+    current = { properties, onMap: true };
+    listed.push(current);
 
     let pos: { lat: number; lng: number; approx: boolean } | null = null;
 
@@ -143,23 +167,13 @@ export async function buildFeatures(rows: Row[], config: MapConfig, opts: BuildO
     }
 
     if (pos.approx) stats.approx++;
-    const category = normalizeText(col(row, 'category'));
-    const description = normalizeText(col(row, 'description'));
-    const url = safeUrl(col(row, 'url'));
     features.push({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [round(pos.lng), round(pos.lat)] },
-      properties: {
-        name,
-        ...(address && { address }),
-        ...(category && { category }),
-        ...(description && { description }),
-        ...(url && { url }),
-        ...(pos.approx && { approx: true as const }),
-      },
+      properties: { ...properties, ...(pos.approx && { approx: true as const }) },
     });
   }
-  return { features, unresolved, stats, usedQueries };
+  return { features, listed, unresolved, stats, usedQueries };
 }
 
 export function parseCsv(text: string): Row[] {
@@ -208,7 +222,10 @@ export interface ViewerConfig {
 export const DEFAULT_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty';
 export const ROOT_DIR = path.resolve(import.meta.dirname, '..');
 
-/** maps/<slug>/ の設定とCSVから、dist/<slug>/ に data.geojson・config.json・unresolved.csv を作る */
+/**
+ * maps/<slug>/ の設定とCSVから、dist/<slug>/ に data.geojson・config.json・unresolved.csv を作る。
+ * 一覧ページ用に、地図に出せなかった店も含めた全件（listed）を返す
+ */
 export async function buildMap(slug: string, { retryUnresolved = false } = {}) {
   const mapDir = path.join(ROOT_DIR, 'maps', slug);
   const outDir = path.join(ROOT_DIR, 'dist', slug);
@@ -242,7 +259,7 @@ export async function buildMap(slug: string, { retryUnresolved = false } = {}) {
       }
     },
   }).finally(saveCache);
-  const { features, unresolved, stats, usedQueries } = built;
+  const { features, listed, unresolved, stats, usedQueries } = built;
 
   // 元データから消えた住所（表記の修正で使わなくなったものを含む）をキャッシュから除く
   const stale = Object.keys(cache).filter((q) => !usedQueries.has(q));
@@ -275,6 +292,7 @@ ${config.title}（${slug}）
   ─────────────
   地図に表示     ${features.length}（うち概略位置 ${stats.approx}）
   未解決         ${stats.unresolved} → dist/${slug}/unresolved.csv${stale.length ? `\n  （使われなくなったキャッシュ ${stale.length}件を削除）` : ''}`);
+  return { listed };
 }
 
 async function main() {

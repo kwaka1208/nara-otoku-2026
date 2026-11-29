@@ -3,7 +3,7 @@
 //
 // 置き場所は地図のページからの相対で area/（一覧）と area/<カテゴリ>/（各カテゴリ）。
 
-import type { Feature } from '../build-data.ts';
+import type { Feature, ListItem } from '../build-data.ts';
 import { type MetaOptions, breadcrumbData, collectionPageData, escapeHtml, headTags } from './meta.ts';
 
 export const AREA_DIR = 'area';
@@ -22,7 +22,8 @@ export interface AreaGroup {
   category: string;
   /** フォルダ名。パスに使えない文字を置き換えたもの */
   dir: string;
-  features: Feature[];
+  /** onMap が false のものは位置がわからず、地図には出ていない */
+  features: ListItem[];
 }
 
 interface PageContext {
@@ -41,8 +42,8 @@ interface PageContext {
 }
 
 /** カテゴリごとに分ける。順番はデータに出てきた順。カテゴリのない店は入れない */
-export function groupByCategory(features: Feature[]): AreaGroup[] {
-  const groups = new Map<string, Feature[]>();
+export function groupByCategory(features: ListItem[]): AreaGroup[] {
+  const groups = new Map<string, ListItem[]>();
   for (const f of features) {
     const category = f.properties.category?.trim();
     if (!category) continue;
@@ -84,15 +85,20 @@ export function showAreaLinks(html: string, categoryLabel: string): string {
 }
 
 /** 各カテゴリのページ（area/<dir>/index.html）。groups を渡すと、ほかのカテゴリのページへのリンクを並べる */
+/** 地図に出ていない店に添える一言 */
+export const OFF_MAP_NOTE = '地図には未掲載（住所から位置を特定できませんでした）';
+
 export function categoryPage(group: AreaGroup, ctx: PageContext, groups: AreaGroup[] = []): string {
   const vars = { category: group.category, count: group.features.length };
   const title = fillTemplate(ctx.config.title, vars);
   const description = ctx.config.description && fillTemplate(ctx.config.description, vars);
   const mapHref = '../../#' + new URLSearchParams({ cat: group.category }).toString();
-  const items = group.features.map(({ properties: p }) => `      <li>
+  const items = group.features.map(({ properties: p, onMap }) => `      <li>
         <a class="name" href="${escapeHtml(googleMapsUrl(p))}" target="_blank" rel="noopener noreferrer">${escapeHtml(p.name)}</a>
         ${p.address ? `<span class="address">${escapeHtml(p.address)}</span>` : ''}
+        ${onMap === false ? `<span class="off-map">${OFF_MAP_NOTE}</span>` : ''}
       </li>`);
+  const offMap = group.features.filter((f) => f.onMap === false).length;
   return page({
     title, description, pageUrl: ctx.pageUrl, image: ctx.image,
     collection: ctx.pageUrl ? collectionPageData({
@@ -103,7 +109,7 @@ export function categoryPage(group: AreaGroup, ctx: PageContext, groups: AreaGro
     body: `    <h1>${escapeHtml(title)}</h1>
     ${description ? `<p>${escapeHtml(description)}</p>` : ''}
     <p><a class="button" href="${escapeHtml(mapHref)}">${escapeHtml(group.category)}の地図を見る</a></p>
-    <p class="muted">店名を押すと、Googleマップで場所を調べられます。</p>
+    <p class="muted">店名を押すと、Googleマップで場所を調べられます。${offMap ? `住所から位置を特定できなかった${offMap.toLocaleString('ja-JP')}店は、地図には出ていません。` : ''}</p>
     <ul class="shops">
 ${items.join('\n')}
     </ul>
@@ -206,6 +212,7 @@ a{color:var(--accent)}
 .shops,.areas{margin:0;padding:0;list-style:none;border-top:1px solid var(--border)}
 .shops li{display:flex;flex-direction:column;padding:8px 0;border-bottom:1px solid var(--border)}
 .shops .address{color:var(--muted);font-size:.875rem}
+.shops .off-map{color:var(--muted);font-size:.75rem}
 .areas li{display:flex;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--border)}
 .areas .count{color:var(--muted)}
 .others{display:flex;flex-wrap:wrap;gap:8px 16px;margin:0;padding:0;list-style:none}

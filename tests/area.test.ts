@@ -63,6 +63,16 @@ describe('categoryPage', () => {
     expect(html).toContain('href="https://www.google.com/maps/search/?api=1&amp;query=A%26B%20%3C店%3E%20奈良市%20登大路町30"');
   });
 
+  it('地図に出ていない店には、その旨を添える', () => {
+    const offMap = { ...group, features: [...group.features, { properties: { name: 'D', category: '奈良市' }, onMap: false }] };
+    const page = categoryPage(offMap, ctx);
+    expect(page).toContain('<title>奈良市の店（3店）</title>');
+    expect(page).toContain('<span class="off-map">地図には未掲載（住所から位置を特定できませんでした）</span>');
+    expect(page.match(/class="off-map"/g)).toHaveLength(1);
+    expect(page).toContain('住所から位置を特定できなかった1店は、地図には出ていません。');
+    expect(html).not.toContain('off-map">');
+  });
+
   it('絞り込んだ地図・一覧・出典へリンクする', () => {
     expect(html).toContain(`href="../../#cat=${encodeURIComponent('奈良市')}"`);
     expect(html).toContain('<a href="../">市町村別の一覧</a>');
