@@ -8,7 +8,7 @@ import { existsSync } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { build } from 'vite';
-import { type Feature, type MapConfig, ROOT_DIR, type ViewerConfig, buildMap } from './build-data.ts';
+import { type ListItem, type MapConfig, ROOT_DIR, type ViewerConfig, buildMap } from './build-data.ts';
 import { AREA_DIR, areaUrlOf, categoryPage, groupByCategory, indexPage, showAreaLinks } from './lib/area.ts';
 import {
   type LlmsMap, type MetaOptions, OGP_IMAGE, type Publisher, fillInfo, injectHead, llmsTxt, pageUrlOf, robotsTxt, sitemapXml, webApplicationData,
@@ -34,7 +34,9 @@ if (site.rootMap && !slugs.includes(site.rootMap)) {
   throw new Error(`site.config.json の rootMap「${site.rootMap}」が maps/ にありません`);
 }
 
-for (const slug of slugs) await buildMap(slug);
+// 一覧ページには、位置がわからず地図に出せなかった店も載せる
+const listedOf = new Map<string, ListItem[]>();
+for (const slug of slugs) listedOf.set(slug, (await buildMap(slug)).listed);
 
 // ビューアは全地図で共通。dist/assets/ に1回だけ出力し、各地図の index.html から参照する
 await rm(path.join(distDir, 'assets'), { recursive: true, force: true });
@@ -77,7 +79,7 @@ for (const slug of slugs) {
   });
   await writeFile(path.join(outDir, 'index.html'), page);
   if (pageUrl) pages.push({ url: pageUrl, lastmod: config.builtAt });
-  const areas = areaPage ? await writeAreaPages(outDir, config, areaPage, pageUrl, image) : undefined;
+  const areas = areaPage ? await writeAreaPages(outDir, listedOf.get(slug)!, config, areaPage, pageUrl, image) : undefined;
   const mapPath = isRoot ? basePath : `${basePath}${slug}/`;
   notFoundLinks.push({ href: mapPath, label: config.title });
   if (areaPage) notFoundLinks.push({ href: `${mapPath}${AREA_DIR}/`, label: `${config.categoryLabel}別の一覧` });
@@ -104,11 +106,10 @@ console.log(`\nビルドしました: ${slugs.map((s) => (s === site.rootMap ? `
 
 /** カテゴリごとの店舗一覧ページを <地図のフォルダ>/area/ に作り、サイトマップに加える。公開URLがわかれば llms.txt 用の一覧を返す */
 async function writeAreaPages(
-  outDir: string, config: ViewerConfig, areaPage: NonNullable<MapConfig['areaPage']>, mapPageUrl?: string,
+  outDir: string, listed: ListItem[], config: ViewerConfig, areaPage: NonNullable<MapConfig['areaPage']>, mapPageUrl?: string,
   image?: MetaOptions['image'],
 ): Promise<LlmsMap['areas']> {
-  const { features }: { features: Feature[] } = JSON.parse(await readFile(path.join(outDir, 'data.geojson'), 'utf8'));
-  const groups = groupByCategory(features);
+  const groups = groupByCategory(listed);
   const areaDir = path.join(outDir, AREA_DIR);
   await rm(areaDir, { recursive: true, force: true });
   const ctx = {
