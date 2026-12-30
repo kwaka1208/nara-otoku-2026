@@ -8,6 +8,7 @@ import { parse } from 'csv-parse/sync';
 import { stringify } from 'csv-stringify/sync';
 import { type Bounds, type GsiHit, classifyGsiResult, createGsiFetcher, hasStreetNumber, inBounds } from './lib/geocode.ts';
 import type { AreaPageConfig } from './lib/area.ts';
+import type { EndNoticeConfig } from './lib/end-notice.ts';
 import { geoQuery, normalizeText } from './lib/normalize.ts';
 
 export interface MapConfig {
@@ -29,6 +30,8 @@ export interface MapConfig {
   ogp?: { lines?: string[] };
   /** カテゴリごとの店舗一覧ページ（area/）。省略すると作らない */
   areaPage?: AreaPageConfig;
+  /** 終了後に画面の上部に出す帯。省略すると出さない */
+  endNotice?: EndNoticeConfig;
 }
 
 type Field = 'name' | 'address' | 'lat' | 'lng' | 'category' | 'description' | 'url';

@@ -201,7 +201,7 @@ ${body}
 // 地図のページ（src/styles.css）と同じ色を使う。404ページでも使う
 export const STYLE = `
 :root{--accent:#c2255c;--text:#212529;--muted:#6c757d;--border:#dee2e6}
-body{margin:0 auto;padding:16px 16px 32px;max-width:720px;color:var(--text);background:#fff;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.6}
+body{margin:0 auto;padding:calc(16px + var(--notice-h,0px)) 16px 32px;max-width:720px;color:var(--text);background:#fff;font-family:system-ui,-apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;line-height:1.6}
 h1{font-size:1.4rem;line-height:1.4}
 h2{font-size:1.1rem;margin-top:2em}
 a{color:var(--accent)}

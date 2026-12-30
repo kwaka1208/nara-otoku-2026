@@ -15,9 +15,10 @@ html, body {
   background: var(--color-bg);
 }
 
+/* --notice-h は終了後に出る帯の高さ（scripts/lib/end-notice.ts）。帯がなければ 0 */
 #map {
   position: fixed;
-  inset: 0;
+  inset: var(--notice-h, 0px) 0 0;
 }
 
 .status {
@@ -53,7 +54,7 @@ html, body {
 
 .toolbar {
   position: fixed;
-  top: max(8px, env(safe-area-inset-top));
+  top: max(8px + var(--notice-h, 0px), env(safe-area-inset-top));
   left: 8px;
   right: 8px;
   z-index: 2;
@@ -219,7 +220,7 @@ html, body {
 
   .sidebar {
     position: fixed;
-    top: 0;
+    top: var(--notice-h, 0px);
     bottom: 0;
     left: 0;
     width: var(--sidebar-w);
@@ -315,7 +316,9 @@ html, body {
 /* 情報画面 */
 .info {
   width: min(480px, calc(100vw - 32px));
-  max-height: calc(100vh - 48px);
+  /* 終了後の帯を隠さないように、帯の下に収める */
+  top: var(--notice-h, 0px);
+  max-height: calc(100vh - 48px - var(--notice-h, 0px));
   padding: 20px;
   border: 0;
   border-radius: 12px;
@@ -325,6 +328,7 @@ html, body {
 }
 
 .info::backdrop {
+  top: var(--notice-h, 0px);
   background: rgb(0 0 0 / 0.4);
 }
 
