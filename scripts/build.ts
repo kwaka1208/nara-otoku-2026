@@ -10,6 +10,7 @@ import path from 'node:path';
 import { build } from 'vite';
 import { type ListItem, type MapConfig, ROOT_DIR, type ViewerConfig, buildMap } from './build-data.ts';
 import { AREA_DIR, areaUrlOf, categoryPage, groupByCategory, indexPage, showAreaLinks } from './lib/area.ts';
+import { type EndNoticeConfig, injectEndNotice } from './lib/end-notice.ts';
 import {
   type LlmsMap, type MetaOptions, OGP_IMAGE, type Publisher, fillInfo, injectHead, llmsTxt, pageUrlOf, robotsTxt, sitemapXml, webApplicationData,
 } from './lib/meta.ts';
@@ -63,7 +64,7 @@ for (const slug of slugs) {
   const imageFile = path.join(ROOT_DIR, 'maps', slug, OGP_IMAGE);
   const hasImage = existsSync(imageFile);
   if (hasImage) await copyFile(imageFile, path.join(outDir, OGP_IMAGE));
-  const { areaPage }: MapConfig = JSON.parse(await readFile(path.join(ROOT_DIR, 'maps', slug, 'map.config.json'), 'utf8'));
+  const { areaPage, endNotice }: MapConfig = JSON.parse(await readFile(path.join(ROOT_DIR, 'maps', slug, 'map.config.json'), 'utf8'));
   const pageUrl = pageUrlOf(site.siteUrl, slug, isRoot);
   // 一覧ページも地図と同じ画像を使う
   const image = hasImage && pageUrl ? { url: new URL(OGP_IMAGE, pageUrl).href, alt: config.title } : undefined;
@@ -77,9 +78,9 @@ for (const slug of slugs) {
     image,
     structuredData: webApplicationData({ title: config.title, description, pageUrl, publisher: site.publisher }),
   });
-  await writeFile(path.join(outDir, 'index.html'), page);
+  await writeFile(path.join(outDir, 'index.html'), injectEndNotice(page, endNotice));
   if (pageUrl) pages.push({ url: pageUrl, lastmod: config.builtAt });
-  const areas = areaPage ? await writeAreaPages(outDir, listedOf.get(slug)!, config, areaPage, pageUrl, image) : undefined;
+  const areas = areaPage ? await writeAreaPages(outDir, listedOf.get(slug)!, config, areaPage, pageUrl, image, endNotice) : undefined;
   const mapPath = isRoot ? basePath : `${basePath}${slug}/`;
   notFoundLinks.push({ href: mapPath, label: config.title });
   if (areaPage) notFoundLinks.push({ href: `${mapPath}${AREA_DIR}/`, label: `${config.categoryLabel}別の一覧` });
@@ -107,7 +108,7 @@ console.log(`\nビルドしました: ${slugs.map((s) => (s === site.rootMap ? `
 /** カテゴリごとの店舗一覧ページを <地図のフォルダ>/area/ に作り、サイトマップに加える。公開URLがわかれば llms.txt 用の一覧を返す */
 async function writeAreaPages(
   outDir: string, listed: ListItem[], config: ViewerConfig, areaPage: NonNullable<MapConfig['areaPage']>, mapPageUrl?: string,
-  image?: MetaOptions['image'],
+  image?: MetaOptions['image'], endNotice?: EndNoticeConfig,
 ): Promise<LlmsMap['areas']> {
   const groups = groupByCategory(listed);
   const areaDir = path.join(outDir, AREA_DIR);
@@ -118,12 +119,12 @@ async function writeAreaPages(
   };
   const indexUrl = areaUrlOf(mapPageUrl);
   await mkdir(areaDir, { recursive: true });
-  await writeFile(path.join(areaDir, 'index.html'), indexPage(groups, { ...ctx, pageUrl: indexUrl }));
+  await writeFile(path.join(areaDir, 'index.html'), injectEndNotice(indexPage(groups, { ...ctx, pageUrl: indexUrl }), endNotice));
   if (indexUrl) pages.push({ url: indexUrl, lastmod: config.builtAt });
   for (const group of groups) {
     const url = areaUrlOf(mapPageUrl, group.dir);
     await mkdir(path.join(areaDir, group.dir), { recursive: true });
-    await writeFile(path.join(areaDir, group.dir, 'index.html'), categoryPage(group, { ...ctx, pageUrl: url }, groups));
+    await writeFile(path.join(areaDir, group.dir, 'index.html'), injectEndNotice(categoryPage(group, { ...ctx, pageUrl: url }, groups), endNotice));
     if (url) pages.push({ url, lastmod: config.builtAt });
   }
   console.log(`  ${config.categoryLabel}別の一覧  ${groups.length}ページ → ${path.relative(ROOT_DIR, areaDir)}/`);
